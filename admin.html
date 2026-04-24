@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Admin - SMKN 1 Batumandi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .table-container::-webkit-scrollbar { height: 8px; }
+        .table-container::-webkit-scrollbar-track { background: #f1f1f1; }
+        .table-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .table-container::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        #toast { transition: opacity 0.3s, transform 0.3s; }
+        .toast-hidden { opacity: 0; transform: translateY(-20px); pointer-events: none; }
+        .toast-visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+        /* Pengaturan khusus saat dokumen diprint */
+        @media print {
+            body { background-color: white; }
+            header, .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            main { padding: 0; margin: 0; max-width: 100%; }
+            section { border: none !important; box-shadow: none !important; padding: 0 !important; }
+            .action-col { display: none !important; } /* Sembunyikan kolom aksi */
+            table { border-collapse: collapse; width: 100%; }
+            th, td { border: 1px solid #ddd; padding: 8px; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans min-h-screen flex flex-col">
+
+    <!-- Header Admin -->
+    <header class="bg-blue-900 text-white shadow-md sticky top-0 z-10 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center">
+                    <i class="fas fa-user-shield text-2xl mr-3 text-blue-300"></i>
+                    <div>
+                        <h1 class="text-lg font-bold leading-tight">Panel Admin Persetujuan Izin</h1>
+                        <p class="text-xs text-blue-200">SMKN 1 Batumandi</p>
+                    </div>
+                </div>
+                <div>
+                    <button onclick="logout()" class="text-sm bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded shadow transition-colors flex items-center">
+                        <i class="fas fa-sign-out-alt mr-2"></i> Keluar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Admin -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        
+        <!-- Judul Cetak (Hanya tampil saat diprint) -->
+        <div class="hidden print-only mb-6 text-center">
+            <h1 class="text-2xl font-bold uppercase">Laporan Pengajuan Izin</h1>
+            <p class="text-lg">Guru dan Tenaga Kependidikan SMKN 1 Batumandi</p>
+            <p class="text-sm mt-1" id="printDate"></p>
+        </div>
+
+        <!-- Dashboard Statistik (Disembunyikan saat print) -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 no-print">
+            <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 border-l-4 border-l-blue-500">
+                <p class="text-sm text-gray-500 font-medium">Total Pengajuan</p>
+                <h3 id="statTotal" class="text-2xl font-bold text-gray-800 mt-1">0</h3>
+            </div>
+            <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 border-l-4 border-l-yellow-500">
+                <p class="text-sm text-gray-500 font-medium">Menunggu</p>
+                <h3 id="statMenunggu" class="text-2xl font-bold text-yellow-600 mt-1">0</h3>
+            </div>
+            <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 border-l-4 border-l-green-500">
+                <p class="text-sm text-gray-500 font-medium">Disetujui</p>
+                <h3 id="statDisetujui" class="text-2xl font-bold text-green-600 mt-1">0</h3>
+            </div>
+            <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 border-l-4 border-l-red-500">
+                <p class="text-sm text-gray-500 font-medium">Ditolak</p>
+                <h3 id="statDitolak" class="text-2xl font-bold text-red-600 mt-1">0</h3>
+            </div>
+        </div>
+
+        <section class="bg-white p-4 md:p-6 rounded-lg shadow-sm border border-gray-200">
+            <!-- Header Seksi & Kontrol -->
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 no-print">
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-800">Daftar Pengajuan Masuk</h2>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                    <!-- Filter Pencarian -->
+                    <div class="relative w-full sm:w-auto">
+                        <i class="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+                        <input type="text" id="searchInput" onkeyup="applyFilters()" placeholder="Cari nama pegawai..." 
+                               class="pl-10 pr-4 py-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 w-full sm:w-48 text-sm">
+                    </div>
+                    <!-- Filter Rentang Waktu (Bulan/Tahun) -->
+                    <input type="month" id="monthFilter" onchange="applyFilters()" class="px-3 py-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm w-full sm:w-auto text-gray-600" title="Filter Bulan">
+                    <!-- Filter Status -->
+                    <select id="statusFilter" onchange="applyFilters()" class="px-3 py-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm w-full sm:w-auto">
+                        <option value="Semua">Semua Status</option>
+                        <option value="Menunggu">Menunggu</option>
+                        <option value="Disetujui">Disetujui</option>
+                        <option value="Ditolak">Ditolak</option>
+                    </select>
+                    <!-- Tombol Aksi -->
+                    <button onclick="window.print()" class="px-4 py-2 bg-gray-100 text-gray-700 border border-gray-200 rounded hover:bg-gray-200 transition-colors text-sm font-medium whitespace-nowrap">
+                        <i class="fas fa-print mr-1"></i> Cetak
+                    </button>
+                    <button onclick="loadData()" class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded hover:bg-blue-100 transition-colors text-sm font-medium whitespace-nowrap">
+                        <i class="fas fa-sync-alt mr-1"></i> Segarkan
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loader -->
+            <div id="tableLoader" class="flex justify-center items-center py-12 no-print">
+                <svg class="animate-spin h-8 w-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span class="ml-3 text-gray-600">Mengambil data dari server...</span>
+            </div>
+
+            <!-- Table -->
+            <div id="tableContainer" class="hidden table-container overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Tgl Pengajuan</th>
+                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Nama & Jabatan</th>
+                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Izin & Waktu</th>
+                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Status</th>
+                            <th class="px-4 py-3 text-center text-xs font-bold text-gray-600 uppercase tracking-wider action-col">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="bg-white divide-y divide-gray-200 whitespace-nowrap">
+                        <!-- Rows populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden text-center py-16 text-gray-500 bg-gray-50 rounded-lg border border-dashed border-gray-300 no-print">
+                <i class="fas fa-search text-5xl mb-4 text-gray-300"></i>
+                <h3 class="text-lg font-medium text-gray-900">Tidak ada data ditemukan</h3>
+                <p class="mt-1">Belum ada pengajuan atau data tidak cocok dengan filter Anda.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal Detail Pengajuan -->
+    <div id="detailModal" class="hidden fixed inset-0 z-50 overflow-y-auto no-print" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <!-- Background overlay -->
+            <div class="fixed inset-0 bg-gray-800 bg-opacity-60 transition-opacity" onclick="closeModal()"></div>
+            <!-- Spacer for centering -->
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            
+            <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="bg-blue-700 px-4 py-3 border-b border-gray-200 flex justify-between items-center">
+                    <h3 class="text-lg leading-6 font-bold text-white flex items-center" id="modal-title">
+                        <i class="fas fa-file-alt mr-2"></i> Rincian Pengajuan Izin
+                    </h3>
+                    <button type="button" class="text-blue-200 hover:text-white" onclick="closeModal()">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+                <div class="bg-white px-4 pt-5 pb-6 sm:p-6 sm:pb-6">
+                    <div id="modalContent" class="text-sm text-gray-700 space-y-4">
+                        <!-- Konten modal disuntikkan via Javascript -->
+                    </div>
+                </div>
+                <div class="bg-gray-50 px-4 py-3 sm:px-6 flex justify-end">
+                    <button type="button" class="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm" onclick="closeModal()">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast-hidden fixed top-4 right-4 z-50 bg-green-600 text-white px-6 py-3 rounded shadow-lg flex items-center no-print">
+        <i class="fas fa-check-circle mr-3"></i>
+        <span id="toastMsg">Tindakan berhasil!</span>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // Data global untuk memfasilitasi pencarian & filter tanpa request ke server
+        let globalData = [];
+
+        // MOCK DATA for local testing
+        let mockData = [
+            { id: "1", timestamp: new Date().toISOString(), nama: "Ahmad Yani", nip: "198001012005011001", jabatan: "Guru", jenisIzin: "Izin Terlambat", tanggal: "2023-10-15", dariJam: "07:30", kembaliJam: "09:00", alamat: "", keterangan: "Ban bocor di jalan", status: "Menunggu", rowNumber: 2 },
+            { id: "2", timestamp: new Date().toISOString(), nama: "Budi Santoso", nip: "198502022010011002", jabatan: "Tendik", jenisIzin: "Izin Harian", tanggal: "2023-10-18", dariJam: "", kembaliJam: "", alamat: "Dinas Pendidikan Kab. Balangan", keterangan: "Mengurus berkas BOS", status: "Disetujui", rowNumber: 3 },
+            { id: "3", timestamp: new Date().toISOString(), nama: "Siti Rahma", nip: "", jabatan: "Guru", jenisIzin: "Izin Pulang Cepat", tanggal: "2023-10-20", dariJam: "13:00", kembaliJam: "-", alamat: "", keterangan: "Anak sakit di rumah", status: "Menunggu", rowNumber: 4 }
+        ];
+
+        const isGAS = typeof google !== 'undefined' && google.script;
+
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toast.className = `fixed top-4 right-4 z-50 px-6 py-3 rounded shadow-lg flex items-center toast-visible ${isError ? 'bg-red-600' : 'bg-green-600'} text-white no-print`;
+            toast.innerHTML = `<i class="fas ${isError ? 'fa-exclamation-circle' : 'fa-check-circle'} mr-3"></i><span>${message}</span>`;
+            setTimeout(() => { toast.classList.replace('toast-visible', 'toast-hidden'); }, 3000);
+        }
+
+        // Fungsi baru untuk menangani format Timestamp dari Spreadsheet Indonesia (DD/MM/YYYY HH:mm:ss)
+        function formatTimestamp(tsStr) {
+            if (!tsStr) return "-";
+            
+            // Coba parse langsung (untuk mock data ISO)
+            let date = new Date(tsStr);
+            if (!isNaN(date)) {
+                return date.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+            }
+
+            // Jika Invalid Date, parsing string manual dari format spreadsheet (DD/MM/YYYY HH:mm:ss)
+            if (typeof tsStr === 'string') {
+                const [datePart, timePart] = tsStr.split(' ');
+                if (datePart) {
+                    const [day, month, year] = datePart.split('/');
+                    if (day && month && year) {
+                        // Ubah ke format ISO yang valid (YYYY-MM-DDTHH:mm:ss)
+                        const isoString = `${year}-${month}-${day}T${timePart || '00:00:00'}`;
+                        const parsedDate = new Date(isoString);
+                        if (!isNaN(parsedDate)) {
+                            return parsedDate.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                        }
+                    }
+                }
+            }
+            return tsStr; // Kembalikan string asli jika semua metode gagal
+        }
+
+        function formatDate(dateStr) {
+            if(!dateStr) return "-";
+            const date = new Date(dateStr);
+            if (isNaN(date)) return dateStr;
+            return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+
+        function getStatusBadge(status) {
+            if (status === 'Disetujui') return `<span class="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 border border-green-200">Disetujui</span>`;
+            if (status === 'Ditolak') return `<span class="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800 border border-red-200">Ditolak</span>`;
+            return `<span class="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800 border border-yellow-200">Menunggu</span>`;
+        }
+
+        function updateDashboard(data) {
+            const total = data.length;
+            const menunggu = data.filter(d => d.status === 'Menunggu').length;
+            const disetujui = data.filter(d => d.status === 'Disetujui').length;
+            const ditolak = data.filter(d => d.status === 'Ditolak').length;
+
+            document.getElementById('statTotal').innerText = total;
+            document.getElementById('statMenunggu').innerText = menunggu;
+            document.getElementById('statDisetujui').innerText = disetujui;
+            document.getElementById('statDitolak').innerText = ditolak;
+        }
+
+        function loadData() {
+            document.getElementById('tableLoader').classList.remove('hidden');
+            document.getElementById('tableContainer').classList.add('hidden');
+            document.getElementById('emptyState').classList.add('hidden');
+            
+            if (isGAS) {
+                google.script.run
+                    .withSuccessHandler((res) => {
+                        globalData = res;
+                        updateDashboard(globalData);
+                        applyFilters();
+                    })
+                    .withFailureHandler(() => {
+                        showToast("Gagal memuat data dari server", true);
+                        document.getElementById('tableLoader').classList.add('hidden');
+                    })
+                    .getData();
+            } else {
+                setTimeout(() => { 
+                    globalData = mockData;
+                    updateDashboard(globalData);
+                    applyFilters(); 
+                }, 800);
+            }
+        }
+
+        function applyFilters() {
+            const searchQuery = document.getElementById('searchInput').value.toLowerCase();
+            const statusQuery = document.getElementById('statusFilter').value;
+            const monthQuery = document.getElementById('monthFilter').value; // Format input type="month" adalah "YYYY-MM"
+
+            const filteredData = globalData.filter(row => {
+                // Filter Pencarian
+                const matchSearch = row.nama.toLowerCase().includes(searchQuery) || 
+                                    (row.keterangan && row.keterangan.toLowerCase().includes(searchQuery)) ||
+                                    (row.jenisIzin && row.jenisIzin.toLowerCase().includes(searchQuery));
+                
+                // Filter Status
+                const matchStatus = statusQuery === 'Semua' || row.status === statusQuery;
+                
+                // Filter Bulan
+                let matchMonth = true;
+                if (monthQuery && row.tanggal) {
+                    try {
+                        const dateStr = String(row.tanggal);
+                        if (dateStr.includes('-')) { // Jika format string YYYY-MM-DD
+                            matchMonth = dateStr.startsWith(monthQuery);
+                        } else { // Jika format date object
+                            const d = new Date(row.tanggal);
+                            const mm = String(d.getMonth() + 1).padStart(2, '0');
+                            const yyyy = d.getFullYear();
+                            matchMonth = `${yyyy}-${mm}` === monthQuery;
+                        }
+                    } catch(e) { matchMonth = true; }
+                }
+
+                return matchSearch && matchStatus && matchMonth;
+            });
+
+            // Update dashboard based on filtered data
+            updateDashboard(filteredData);
+            renderTable(filteredData);
+        }
+
+        function renderTable(data) {
+            document.getElementById('tableLoader').classList.add('hidden');
+            
+            if (!data || data.length === 0) {
+                document.getElementById('emptyState').classList.remove('hidden');
+                document.getElementById('tableContainer').classList.add('hidden');
+                return;
+            }
+
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('tableContainer').classList.remove('hidden');
+            
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            data.forEach((row) => {
+                // Formatting Waktu & Tanggal
+                let waktuDisplay = `<div class="text-sm text-blue-600 font-medium">${row.jenisIzin}</div>`;
+                waktuDisplay += `<div class="text-xs text-gray-500 mt-1"><i class="far fa-calendar-alt mr-1"></i> ${formatDate(row.tanggal)}</div>`;
+                
+                if (row.dariJam) {
+                    waktuDisplay += `<div class="text-xs font-semibold text-gray-700 mt-0.5"><i class="far fa-clock mr-1"></i> ${row.dariJam} s/d ${row.kembaliJam || 'Selesai'}</div>`;
+                }
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                        ${formatTimestamp(row.timestamp)}
+                    </td>
+                    <td class="px-4 py-4 whitespace-nowrap">
+                        <div class="text-sm font-bold text-gray-900">${row.nama}</div>
+                        <div class="text-xs text-gray-500 bg-gray-100 inline-block px-2 py-0.5 rounded mt-1">${row.nip ? row.nip + ' • ' : ''}${row.jabatan}</div>
+                    </td>
+                    <td class="px-4 py-4 whitespace-nowrap">
+                        ${waktuDisplay}
+                    </td>
+                    <td class="px-4 py-4 whitespace-nowrap">
+                        ${getStatusBadge(row.status)}
+                    </td>
+                    <td class="px-4 py-4 whitespace-nowrap text-center text-sm font-medium action-col">
+                        <button onclick="showDetail(${row.rowNumber})" class="text-blue-600 hover:text-white border border-blue-500 hover:bg-blue-600 px-2.5 py-1.5 rounded mr-1 transition-colors shadow-sm" title="Lihat Detail Izin"><i class="fas fa-eye"></i></button>
+                        ${row.status === 'Menunggu' ? `
+                            <button onclick="updateStatus(${row.rowNumber}, 'Disetujui')" class="text-white bg-green-500 hover:bg-green-600 px-2.5 py-1.5 rounded mr-1 transition-colors shadow-sm" title="Setujui Izin"><i class="fas fa-check"></i></button>
+                            <button onclick="updateStatus(${row.rowNumber}, 'Ditolak')" class="text-white bg-red-500 hover:bg-red-600 px-2.5 py-1.5 rounded transition-colors shadow-sm" title="Tolak Izin"><i class="fas fa-times"></i></button>
+                        ` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // FUNGSI MODAL DETAIL
+        function showDetail(rowNumber) {
+            const row = globalData.find(d => d.rowNumber === rowNumber);
+            if (!row) return;
+
+            let waktuHtml = '';
+            if (row.dariJam) {
+                waktuHtml = `
+                    <div class="mt-2">
+                        <p class="text-xs text-gray-500">Rentang Jam</p>
+                        <p class="font-semibold text-blue-700">${row.dariJam} s/d ${row.kembaliJam || 'Selesai'}</p>
+                    </div>`;
+            }
+
+            let alamatHtml = '';
+            if (row.alamat) {
+                alamatHtml = `
+                    <div class="mt-2">
+                        <p class="text-xs text-gray-500">Alamat Menjalankan Tugas/Izin</p>
+                        <p class="font-medium text-gray-800"><i class="fas fa-map-marker-alt text-red-500 mr-1"></i> ${row.alamat}</p>
+                    </div>`;
+            }
+
+            const modalHtml = `
+                <div class="grid grid-cols-2 gap-4 border-b border-gray-200 pb-4 mb-4">
+                    <div>
+                        <p class="text-xs text-gray-500">Nama Lengkap</p>
+                        <p class="font-bold text-gray-900">${row.nama}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500">Status Pengajuan</p>
+                        <p class="mt-0.5">${getStatusBadge(row.status)}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500">NIP / Jabatan</p>
+                        <p class="font-medium text-gray-800">${row.nip || '-'} <br><span class="text-gray-500 text-xs">${row.jabatan}</span></p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500">Tgl Diajukan</p>
+                        <p class="font-medium text-gray-800">${formatTimestamp(row.timestamp)}</p>
+                    </div>
+                </div>
+                
+                <div class="bg-blue-50 border border-blue-100 p-3 rounded-lg mb-4">
+                    <p class="text-xs text-blue-500 font-semibold uppercase tracking-wider mb-1">Rincian Izin</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <p class="text-xs text-gray-500">Jenis Izin</p>
+                            <p class="font-bold text-blue-800">${row.jenisIzin}</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500">Hari / Tanggal</p>
+                            <p class="font-medium text-gray-800">${formatDate(row.tanggal)}</p>
+                        </div>
+                    </div>
+                    ${waktuHtml}
+                    ${alamatHtml}
+                </div>
+
+                <div>
+                    <p class="text-xs text-gray-500 mb-1">Keterangan / Alasan:</p>
+                    <div class="bg-gray-50 border border-gray-200 p-3 rounded text-gray-800 leading-relaxed italic">
+                        "${row.keterangan || 'Tidak ada keterangan disertakan.'}"
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('modalContent').innerHTML = modalHtml;
+            document.getElementById('detailModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+
+        function updateStatus(rowNumber, status) {
+            if (!confirm(`Tandai izin ini sebagai ${status}?`)) return;
+
+            document.getElementById('tableContainer').style.opacity = '0.5';
+
+            const successCallback = () => {
+                showToast(`Izin berhasil ${status}`);
+                document.getElementById('tableContainer').style.opacity = '1';
+                loadData(); // Reload to refresh both table and dashboard stats
+            };
+
+            if (isGAS) {
+                google.script.run
+                    .withSuccessHandler(successCallback)
+                    .withFailureHandler(() => {
+                        showToast("Gagal memproses data", true);
+                        document.getElementById('tableContainer').style.opacity = '1';
+                    })
+                    .updateStatus(rowNumber, status);
+            } else {
+                const index = mockData.findIndex(d => d.rowNumber === rowNumber);
+                if(index > -1) mockData[index].status = status;
+                successCallback();
+            }
+        }
+
+        function logout() {
+            if (isGAS) {
+                google.script.run.withSuccessHandler(url => {
+                    window.top.location.href = url + "?page=index"; // Kembali ke index publik
+                }).getAppUrl();
+            } else {
+                alert("Simulasi: Logout dan kembali ke index.html");
+            }
+        }
+
+        // Muat data langsung saat halaman dibuka
+        document.addEventListener("DOMContentLoaded", () => {
+            loadData();
+            // Set tanggal hari ini untuk keperluan cetak
+            document.getElementById('printDate').innerText = "Tanggal Cetak: " + new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        });
+
+    </script>
+</body>
+</html>
